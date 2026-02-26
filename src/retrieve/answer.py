@@ -24,6 +24,7 @@ def answer(
     filters: Optional[dict[str, Any]] = None,
     top_k: Optional[int] = None,
     chat_client: Optional[OpenAI] = None,
+    _out_timings: Optional[dict] = None,
 ) -> dict[str, Any]:
     """Retrieve relevant chunks and generate a grounded answer.
 
@@ -117,6 +118,11 @@ def answer(
 
     _embed_ms = _timings.get("embed_ms", 0)
     _qdrant_ms = _timings.get("qdrant_ms", 0)
+    if _out_timings is not None:
+        _out_timings["embed_ms"] = _embed_ms
+        _out_timings["qdrant_ms"] = _qdrant_ms
+        _out_timings["chat_ms"] = _chat_ms
+        _out_timings["total_ms"] = _embed_ms + _qdrant_ms + _chat_ms
     logger.info(
         "ask done",
         extra={

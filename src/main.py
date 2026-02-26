@@ -15,9 +15,12 @@ API server:
 
 from __future__ import annotations
 
+import dataclasses
+import json
 import sys
 import time
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Any, Optional
 
 import click
@@ -28,6 +31,7 @@ from pydantic import BaseModel
 from qdrant_client import QdrantClient
 
 from src.config import load_config
+from src.eval.judge import judge_answer
 from src.ingest.indexer import delete_file, ensure_collection, index_file
 from src.retrieve.answer import answer as rag_answer
 from src.retrieve.search import search as rag_search
@@ -43,6 +47,8 @@ from src.utils.logging import configure_logging, get_logger
 _cfg = load_config()
 configure_logging(_cfg.log_level)
 logger = get_logger(__name__)
+
+_DEFAULT_QUESTIONS_PATH = str(Path(__file__).parent.parent / "eval" / "questions.jsonl")
 
 
 def _make_qdrant() -> QdrantClient:
@@ -352,6 +358,127 @@ def ask_command(query: str) -> None:
         for c in result["citations"]:
             heading = c.get("heading") or "(no heading)"
             click.echo(f"  - {c['file_path']} [{heading}]  (score={c['score']:.4f})")
+
+
+# ---- benchmark -----------------------------------------------------------
+
+
+@cli.command("benchmark")
+@click.option(
+    "--models",
+    required=True,
+    help="Comma-separated list of chat models to benchmark (e.g. phi4:14b,llama3.2:1b).",
+)
+@click.option(
+    "--judge",
+    required=True,
+    help="Ollama model to use as quality judge (e.g. kimi-k2.5:cloud).",
+)
+@click.option(
+    "--queries",
+    "queries_file",
+    default=None,
+    type=click.Path(),
+    help="Path to JSONL file with {query} objects. Defaults to eval/questions.jsonl.",
+)
+@click.option("--n", default=None, type=int, help="Limit to first N queries.")
+def benchmark_command(
+    models: str,
+    judge: str,
+    queries_file: Optional[str],
+    n: Optional[int],
+) -> None:
+    """Benchmark multiple chat models on latency and answer quality."""
+    qfile = queries_file or _DEFAULT_QUESTIONS_PATH
+    queries: list[str] = []
+    try:
+        with open(qfile, "r", encoding="utf-8") as fh:
+            for line in fh:
+                line = line.strip()
+                if line:
+                    queries.append(json.loads(line)["query"])
+    except FileNotFoundError:
+        click.echo(f"Questions file not found: {qfile}", err=True)
+        raise SystemExit(1)
+
+    if n:
+        queries = queries[:n]
+
+    model_list = [m.strip() for m in models.split(",") if m.strip()]
+    click.echo(f"Benchmarking {len(model_list)} model(s) on {len(queries)} queries each.\n")
+
+    qdrant = _make_qdrant()
+    embed_client = _make_openai()
+    judge_client = OpenAI(
+        base_url=_cfg.chat_base_url,
+        api_key=_cfg.openai_api_key or "ollama",
+    )
+
+    all_results: dict[str, list[dict]] = {}
+
+    for model in model_list:
+        click.echo(f"Running {model}...")
+        cfg_for_model = dataclasses.replace(_cfg, chat_model=model)
+        chat_client = OpenAI(
+            base_url=cfg_for_model.chat_base_url,
+            api_key=cfg_for_model.openai_api_key or "ollama",
+        )
+        model_results: list[dict] = []
+
+        for query in queries:
+            timings: dict = {}
+            try:
+                result = rag_answer(
+                    query=query,
+                    qdrant_client=qdrant,
+                    openai_client=embed_client,
+                    chat_client=chat_client,
+                    config=cfg_for_model,
+                    _out_timings=timings,
+                )
+                answer_text = result["answer"]
+            except Exception as exc:
+                click.echo(f"  ERROR: {exc}", err=True)
+                continue
+
+            score, reason = judge_answer(
+                query=query,
+                answer=answer_text,
+                chat_client=judge_client,
+                model=judge,
+            )
+
+            model_results.append({
+                "query": query,
+                "embed_ms": timings.get("embed_ms", 0),
+                "qdrant_ms": timings.get("qdrant_ms", 0),
+                "chat_ms": timings.get("chat_ms", 0),
+                "total_ms": timings.get("total_ms", 0),
+                "score": score,
+                "reason": reason,
+            })
+
+        all_results[model] = model_results
+
+    click.echo("\nResults:")
+    header = f"{'Model':<25} {'queries':>7} {'embed':>8} {'qdrant':>8} {'chat':>8} {'total':>8} {'quality':>9}"
+    click.echo(header)
+    click.echo("-" * len(header))
+
+    for model, results in all_results.items():
+        if not results:
+            click.echo(f"  {model}: no successful results.")
+            continue
+        avg = lambda key: sum(r[key] for r in results) / len(results)
+        avg_score = avg("score")
+        click.echo(
+            f"{model:<25} {len(results):>7} "
+            f"{avg('embed_ms'):>7.0f}ms "
+            f"{avg('qdrant_ms'):>7.0f}ms "
+            f"{avg('chat_ms'):>7.0f}ms "
+            f"{avg('total_ms'):>7.0f}ms "
+            f"{avg_score:>8.1f}/5"
+        )
 
 
 # ---- serve ---------------------------------------------------------------
