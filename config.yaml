@@ -1,0 +1,20 @@
+vault:
+  path: /home/je/obsidian/My vault
+  exclude_folders:
+    - .obsidian
+    - Templates
+    - attachments
+  max_file_mb: 5
+
+index:
+  collection: vault_chunks
+  top_k: 8
+  chunk_tokens: 700
+  chunk_overlap: 100
+
+sync:
+  debounce_seconds: 1.5
+  poll_fallback_seconds: 60
+
+sqlite:
+  path: ./.state/sync_state.db

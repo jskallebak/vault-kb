@@ -1,0 +1,36 @@
+# Project Tree (Scaffold)
+
+```text
+vault-kb/
+  README.md
+  .env.example
+  config.yaml
+  docker-compose.yml
+  requirements.txt
+  docs/
+    IMPLEMENTATION_PLAN.md
+    CLAUDE_TASK_PROMPT.md
+    PROJECT_TREE.md
+  src/
+    main.py
+    config.py
+    sync/
+      watcher.py
+      scanner.py
+      state_store.py
+    ingest/
+      parser.py
+      chunker.py
+      embeddings.py
+      indexer.py
+    retrieve/
+      search.py
+      answer.py
+      prompts.py
+    eval/
+      eval_retrieval.py
+      eval_latency.py
+    utils/
+      hashing.py
+      logging.py
+```

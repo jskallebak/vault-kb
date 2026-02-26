@@ -1,0 +1,5 @@
+{"query": "What is my morning routine?", "expected_sources": ["Daily Habits.md", "Morning Routine.md"]}
+{"query": "How do I use the Zettelkasten method for note-taking?", "expected_sources": ["Zettelkasten.md", "Note-Taking System.md"]}
+{"query": "What are my current reading list books?", "expected_sources": ["Reading List.md", "Books.md"]}
+{"query": "How do I conduct my weekly review?", "expected_sources": ["Weekly Review.md", "Review Template.md"]}
+{"query": "What projects am I actively working on this quarter?", "expected_sources": ["Projects.md", "Active Projects.md", "Q1 Goals.md"]}

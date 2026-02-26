@@ -1,0 +1,11 @@
+fastapi
+uvicorn[standard]
+qdrant-client
+watchdog
+python-frontmatter
+pydantic
+python-dotenv
+tiktoken
+openai
+PyYAML
+click
