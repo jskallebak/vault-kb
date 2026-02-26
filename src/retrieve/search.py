@@ -78,7 +78,7 @@ def search(
     filters: Optional[dict[str, Any]] = None,
     top_k: Optional[int] = None,
     openai_client: Optional[OpenAI] = None,
-    out_timings: Optional[dict] = None,
+    out_timings: Optional[dict[str, Any]] = None,
     log: bool = True,
 ) -> list[dict[str, Any]]:
     """Embed *query* and retrieve the top-k most similar chunks from Qdrant.
@@ -97,6 +97,16 @@ def search(
         Override the default ``config.top_k`` for this call.
     openai_client:
         Optional pre-built OpenAI client (for dependency injection).
+    out_timings:
+        Optional dict to receive per-stage timing data. When provided,
+        populated with ``embed_ms`` and ``qdrant_ms`` (int, milliseconds).
+        Initialised to 0 before each stage; updated with real values on
+        the success path. Partial values (embed_ms set, qdrant_ms=0) are
+        possible if Qdrant fails.
+    log:
+        When ``True`` (default), emit a structured ``INFO`` log line with
+        ``embed_ms``, ``qdrant_ms``, and ``total_ms``. Pass ``False`` when
+        calling from ``answer()`` to avoid a duplicate log line.
 
     Returns
     -------
@@ -116,6 +126,10 @@ def search(
         )
 
     k = top_k if top_k is not None else config.top_k
+
+    if out_timings is not None:
+        out_timings["embed_ms"] = 0
+        out_timings["qdrant_ms"] = 0
 
     _t0 = time.perf_counter()
     try:
